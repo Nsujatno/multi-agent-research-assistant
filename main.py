@@ -1,6 +1,10 @@
 from typing import TypedDict, List
 from langchain_openai import ChatOpenAI
+from langgraph.graph import StateGraph, END
 from pydantic import BaseModel, Field
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # state graph, the shared memeory
 class ResearchState(TypedDict):
@@ -9,7 +13,7 @@ class ResearchState(TypedDict):
     gathered_info: List[str]
     analysis: str
     final_report: str
-    iteration_count: int
+    iterations: int
     needs_more_research: bool
     conversation_history: List[str]
 
@@ -69,7 +73,7 @@ def analyzer_agent(state: ResearchState) -> ResearchState:
     analysis = response.analysis
 
     needs_more = response.needs_more_research
-    current_iteration = state.get('iteration_count', 0)
+    current_iteration = state.get('iterations', 0)
 
     # limit to 2 loops
     if current_iteration >= 2:
@@ -81,7 +85,7 @@ def analyzer_agent(state: ResearchState) -> ResearchState:
         **state,
         "analysis": analysis,
         "needs_more_research": needs_more,
-        "iteration_count": current_iteration + 1,
+        "iterations": current_iteration + 1,
         "conversation_history": updated_history
     }
 
@@ -119,3 +123,36 @@ def report_writer_agent(state: ResearchState) -> ResearchState:
         "final_report": report,
         "conversation_history": updated_history
     }
+
+# routing 
+
+def should_continue_research(state: ResearchState) -> str:
+    if state.get('needs_more_research', False):
+        return "continue"
+    return "complete"
+
+# create actual graph
+def create_graph():
+    workflow = StateGraph(ResearchState)
+
+    workflow.add_node("planner", planner_agent)
+    workflow.add_node("researcher", research_agent)
+    workflow.add_node("analyzer", analyzer_agent)
+    workflow.add_node("report_writer", report_writer_agent)
+
+    workflow.set_entry_point("planner")
+    workflow.add_edge("planner", "researcher")
+    workflow.add_edge("researcher", "analyzer")
+
+    workflow.add_conditional_edges(
+        "analyzer",
+        should_continue_research,
+        {
+            "continue": "researcher",
+            "complete": "report_writer"
+        }
+    )
+
+    workflow.add_edge("report_writer", END)
+    
+    return workflow.compile()
