@@ -156,3 +156,18 @@ def create_graph():
     workflow.add_edge("report_writer", END)
     
     return workflow.compile()
+
+
+if __name__ == "__main__":
+    app = create_graph()
+    
+    initial_state = {
+        "query": "What is LangGraph?"
+    }
+    
+    result = app.invoke(initial_state)
+    print("\nFinal Report:", result["final_report"])
+    print("History Length:", len(result["conversation_history"]))
+    print("Num of iterations:", result["iterations"])
+
+    print(result)
